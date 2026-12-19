@@ -1,4 +1,4 @@
-const CACHE_NAME = 'taxi-live-meter-pro-v5-1';
+const CACHE_NAME = 'taxi-live-meter-pro-v5';
 const ASSETS = ['./', './index.html', './manifest.json', './app-icon.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

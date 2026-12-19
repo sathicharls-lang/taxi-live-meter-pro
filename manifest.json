@@ -1,7 +1,7 @@
 {
   "name": "Taxi Live Meter Pro",
   "short_name": "Taxi Meter Pro",
-  "description": "Free Live Map, Navigation & Offline Satellite GPS Taxi Meter",
+  "description": "Hybrid Live Map, Navigation & Offline Satellite GPS Taxi Meter",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
