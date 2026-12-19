@@ -1,88 +1,113 @@
-name: Build Taxi Live Meter Pro APK
+name: Auto Build & Publish Signed APK (Kudumba Pezhai)
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build-android-apk:
+  build-and-release:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: 1. Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: 2. Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Setup Java 17
+      - name: 3. Setup Java JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
-      - name: Prepare Web Assets
+      - name: 3b. Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 4. Prepare Web Assets
         run: |
           mkdir -p www
           cp index.html www/index.html
-          [ -f "manifest.json" ] && cp manifest.json www/manifest.json || true
-          [ -f "sw.js" ] && cp sw.js www/sw.js || true
-          [ -f "app-icon.png" ] && cp app-icon.png www/app-icon.png || true
-          [ -f "icon-192.png" ] && cp icon-192.png www/icon-192.png || true
-          [ -f "icon-512.png" ] && cp icon-512.png www/icon-512.png || true
+          if [ -f manifest.json ]; then cp manifest.json www/manifest.json; fi
+          if [ -f sw.js ]; then cp sw.js www/sw.js; fi
+          if [ -f icon-192.png ]; then cp icon-192.png www/icon-192.png; fi
+          if [ -f icon-512.png ]; then cp icon-512.png www/icon-512.png; fi
 
-      - name: Initialize Capacitor Android Project
+      - name: 5. Initialize Capacitor & Sync Android
         run: |
-          npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          npx cap init "Taxi Live Meter Pro" "com.taxilivemeter.pro" --web-dir www
-          npx cap add android
-
-      - name: Generate Android App Icon & Splash Screen
-        run: |
-          if [ -f "app-icon.png" ]; then
-            mkdir -p assets
-            cp app-icon.png assets/icon-only.png
-            cp app-icon.png assets/icon-foreground.png
-            cp app-icon.png assets/icon-background.png
-            cp app-icon.png assets/splash.png
-            npm install -D @capacitor/assets
-            npx @capacitor/assets generate --android --iconBackgroundColor '#090B10' --splashBackgroundColor '#090B10'
+          npm install
+          if [ ! -d "android" ]; then
+            npx cap add android
           fi
+          npx cap sync android
 
-      - name: Add GPS & Wake Lock Permissions
+      - name: 6. Apply Permanent App Icon & Splash Screen
         run: |
-          node -e '
-            const fs = require("fs");
-            const manifestPath = "android/app/src/main/AndroidManifest.xml";
-            let xml = fs.readFileSync(manifestPath, "utf8");
-            const permissions = [
-              "    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />",
-              "    <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />",
-              "    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
-              "    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />"
-            ].join("\n");
-            if (!xml.includes("ACCESS_FINE_LOCATION")) {
-              xml = xml.replace("<application", permissions + "\n\n    <application");
-              fs.writeFileSync(manifestPath, xml, "utf8");
-            }
-          '
+          ICON_FILE=""
+          if [ -f icon-512.png ]; then
+            ICON_FILE="icon-512.png"
+          elif [ -f icon-192.png ]; then
+            ICON_FILE="icon-192.png"
+          else
+            echo "ERROR: icon-512.png not found in repository root!"
+            exit 1
+          fi
+          echo "Using icon file: $ICON_FILE"
 
-      - name: Build Debug APK
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          rm -f android/app/src/main/res/drawable/ic_launcher_foreground.xml
+          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+          rm -f android/app/src/main/res/drawable/ic_launcher_background.xml
+
+          for dir in android/app/src/main/res/mipmap-*; do
+            if [ -d "$dir" ]; then
+              rm -f "$dir"/*.webp "$dir"/*.xml "$dir"/*.png
+              cp -f "$ICON_FILE" "$dir/ic_launcher.png"
+              cp -f "$ICON_FILE" "$dir/ic_launcher_round.png"
+              cp -f "$ICON_FILE" "$dir/ic_launcher_foreground.png"
+            fi
+          done
+
+          find android/app/src/main/res -name "splash.png" -exec cp -f "$ICON_FILE" {} \;
+          echo "All Android launcher icons and splash screens replaced successfully!"
+
+      - name: 7. Generate Keystore & Build Signed Release APK
         run: |
           cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          keytool -genkey -v \
+            -keystore kudumba-release.keystore \
+            -alias kudumbapezhai \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass kudumba2026 -keypass kudumba2026 \
+            -dname "CN=Kudumba Pezhai, OU=Family, O=KudumbaPezhai, L=Jaffna, ST=Northern, C=LK"
 
-      - name: Upload Taxi Live Meter Pro APK
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt..."
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file=$(pwd)/kudumba-release.keystore \
+              -Pandroid.injected.signing.store.password=kudumba2026 \
+              -Pandroid.injected.signing.key.alias=kudumbapezhai \
+              -Pandroid.injected.signing.key.password=kudumba2026 && break
+            echo "Attempt $attempt failed, waiting 20s..."
+            sleep 20
+          done
+
+      - name: 8. Upload Signed APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Taxi-Live-Meter-Pro-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
+          name: Kudumba-Pezhai-Signed-APK
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+      - name: 9. Publish GitHub Release with Signed APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.1.${{ github.run_number }}
+          name: "Kudumba Pezhai v2.1.${{ github.run_number }} (Signed APK)"
+          files: android/app/build/outputs/apk/release/app-release.apk
