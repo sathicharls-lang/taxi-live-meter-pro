@@ -19,14 +19,13 @@
     :root {
       --bg-outer: #04060A;
       --bg-shell: #090B10;
-      --bg-card: rgba(20, 26, 40, 0.92);
+      --bg-card: rgba(20, 26, 40, 0.94);
       --bg-solid: #121826;
       --bg-input: #0B0F19;
       --border: rgba(255, 255, 255, 0.09);
       --text: #F8FAFC;
       --muted: #94A3B8;
       --yellow: #FACC15;
-      --yellow-dark: #EAB308;
       --emerald: #10B981;
       --amber: #F59E0B;
       --rose: #F43F5E;
@@ -196,6 +195,11 @@
       background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.45);
       color: #34D399; padding: 6px 12px; border-radius: 999px; font-size: 11px; font-weight: 800;
     }
+    .radar-coords {
+      position: absolute; bottom: 14px; right: 14px;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.12);
+      color: #94A3B8; padding: 6px 10px; border-radius: 10px; font-size: 10px; font-weight: 700;
+    }
 
     /* Inputs & Forms */
     .input {
@@ -205,6 +209,10 @@
     .input:focus { border-color: #FACC15; }
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .field-lbl { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+
+    /* History Item Clickable */
+    .hist-item { cursor: pointer; transition: border-color 0.15s, transform 0.1s; }
+    .hist-item:active { transform: scale(0.99); border-color: var(--yellow); }
 
     /* Bottom Navigation */
     .bottom-nav {
@@ -355,7 +363,7 @@
             </div>
           </div>
 
-          <!-- Real GPS Diagnostics (Works 100% Offline via Satellite GNSS) -->
+          <!-- Real GPS Diagnostics -->
           <div id="gpsInfoPanel" class="diag-grid">
             <div class="sub-card" style="padding:7px;">
               <div class="label-xs" style="font-size:9px;" data-i18n="gpsStatusLbl">சிக்னல்</div>
@@ -366,7 +374,7 @@
               <div id="gpsAccuracyVal" class="diag-val mono">-- m</div>
             </div>
             <div class="sub-card" style="padding:7px;">
-              <div class="label-xs" style="font-size:9px;">GPS Points</div>
+              <div class="label-xs" style="font-size:9px;">GPS Fixes</div>
               <div id="gpsPointsVal" class="diag-val mono">0</div>
             </div>
           </div>
@@ -417,11 +425,12 @@
         <div class="radar-wrap">
           <canvas id="routeCanvas"></canvas>
           <div class="radar-hud">
-            <div><div class="label-xs" style="font-size:9px;">கட்டணம்</div><div class="mono" style="font-size:15px;font-weight:900;color:#FACC15;">Rs. <span id="mapFare">0.00</span></div></div>
-            <div style="text-align:center;"><div class="label-xs" style="font-size:9px;">தூரம்</div><div class="mono" style="font-size:14px;font-weight:800;"><span id="mapDist">0.00</span> km</div></div>
+            <div><div class="label-xs" style="font-size:9px;" data-i18n="totalFare">கட்டணம்</div><div class="mono" style="font-size:15px;font-weight:900;color:#FACC15;">Rs. <span id="mapFare">0.00</span></div></div>
+            <div style="text-align:center;"><div class="label-xs" style="font-size:9px;" data-i18n="distance">தூரம்</div><div class="mono" style="font-size:14px;font-weight:800;"><span id="mapDist">0.00</span> km</div></div>
             <div style="text-align:right;"><div class="label-xs" style="font-size:9px;">வேகம்</div><div class="mono" style="font-size:14px;font-weight:800;color:#34D399;"><span id="mapSpeed">0</span> km/h</div></div>
           </div>
-          <div class="radar-badge">🛰️ Offline Satellite Path Tracker</div>
+          <div class="radar-badge">🛰️ Offline Satellite Path</div>
+          <div id="radarCoords" class="radar-coords mono">-- , --</div>
         </div>
       </div>
 
@@ -440,9 +449,16 @@
           <div class="card"><div class="label-xs" data-i18n="totalDist">மொத்த தூரம்</div><div class="mono" style="font-size:18px;font-weight:900;color:var(--emerald);margin-top:4px;"><span id="kpiDist">0.0</span> km</div></div>
           <div class="card"><div class="label-xs" data-i18n="avgFare">சராசரி கட்டணம்</div><div class="mono" style="font-size:18px;font-weight:900;color:var(--sky);margin-top:4px;">Rs. <span id="kpiAvg">0</span></div></div>
         </div>
+
+        <!-- 100% Offline SVG Earnings Chart -->
+        <div class="card">
+          <div class="label-xs" style="margin-bottom:8px;" data-i18n="recentChart">சமீபத்திய பயண வருமானம் (Rs.)</div>
+          <div id="earningsChart" style="width:100%;height:110px;display:flex;align-items:flex-end;justify-content:center;"></div>
+        </div>
+
         <div class="row-between">
           <input id="historySearch" type="text" oninput="renderAnalyticsAndHistory()" placeholder="Search Trip ID / Vehicle..." class="input" />
-          <button onclick="clearAllHistory()" class="btn-soft btn-rose" style="padding:9px 14px;" data-i18n="clearBtn">அழி</button>
+          <button onclick="openModal('confirmClearModal')" class="btn-soft btn-rose" style="padding:9px 14px;" data-i18n="clearBtn">அழி</button>
         </div>
         <div id="historyList" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
@@ -523,10 +539,23 @@
         <button onclick="addExtraCharge('Parking', 150)" class="sub-card" style="cursor:pointer;text-align:center;color:var(--text);font-size:11px;font-weight:700;">🅿️ Park<br><span class="mono" style="color:var(--yellow);">+150</span></button>
       </div>
       <div style="display:flex;gap:8px;">
-        <input id="customExtraAmt" type="number" placeholder="Custom Rs." class="input mono" />
+        <input id="customExtraAmt" type="number" min="1" placeholder="Custom Rs." class="input mono" />
         <button onclick="addCustomExtra()" class="btn-primary" style="width:54px;padding:8px;">+</button>
       </div>
       <div id="extrasAddedList" style="display:flex;flex-direction:column;gap:6px;max-height:110px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- CONFIRM CLEAR HISTORY MODAL -->
+  <div id="confirmClearModal" class="modal-bg hidden">
+    <div class="modal-card" style="padding:20px;display:flex;flex-direction:column;gap:14px;text-align:center;">
+      <div style="font-size:28px;">⚠️</div>
+      <strong style="font-size:15px;" data-i18n="confirmClearTitle">அனைத்து வரலாற்றையும் அழிக்கவா?</strong>
+      <p style="font-size:12px;color:var(--muted);" data-i18n="confirmClearDesc">சேமிக்கப்பட்ட அனைத்துப் பயண விவரங்களும் நிரந்தரமாக நீக்கப்படும்.</p>
+      <div class="btn-row-2">
+        <button onclick="closeModal('confirmClearModal')" class="btn-soft" style="background:var(--bg-input);border:1px solid var(--border);color:var(--text);" data-i18n="cancelBtn">ரத்து</button>
+        <button onclick="confirmClearHistory()" class="btn-soft btn-rose" data-i18n="deleteAllBtn">அழி</button>
+      </div>
     </div>
   </div>
 
@@ -570,10 +599,13 @@
         simSpeedLabel: 'பரிசோதனை வேகம்', startTrip: 'பயணத்தைத் தொடங்கு',
         waitingBtn: 'காத்திருப்பு', resumeBtn: 'தொடரவும்', addExtrasBtn: 'கூடுதல் கட்டணம்',
         slideToEnd: 'முடிக்க வலதுபுறம் இழுக்கவும் →', statusIdle: 'தயார் நிலை',
-        statusRunning: 'பயணம் நடைபெறுகிறது', statusWaiting: 'காத்திருப்பு',
+        statusRunning: 'பயணம் நடைபெறுகிறது', statusWaiting: 'காத்திருப்பு (Auto)', statusManualWait: 'காத்திருப்பு (Manual)',
         navMeter: 'மீட்டர்', navMap: 'பாதை', navAnalytics: 'வருமானம்', navSettings: 'அமைப்புகள்',
         analyticsTitle: 'வருமானம் & வரலாறு', todayEarnings: 'இன்றைய வருமானம்',
-        totalTrips: 'மொத்த பயணங்கள்', totalDist: 'மொத்த தூரம்', avgFare: 'சராசரி கட்டணம்', clearBtn: 'அழி',
+        totalTrips: 'மொத்த பயணங்கள்', totalDist: 'மொத்த தூரம்', avgFare: 'சராசரி கட்டணம்',
+        recentChart: 'சமீபத்திய பயண வருமானம் (Rs.)', clearBtn: 'அழி',
+        confirmClearTitle: 'அனைத்து வரலாற்றையும் அழிக்கவா?', confirmClearDesc: 'சேமிக்கப்பட்ட அனைத்துப் பயண விவரங்களும் நிரந்தரமாக நீக்கப்படும்.',
+        cancelBtn: 'ரத்து', deleteAllBtn: 'அழி',
         settingsTitle: 'அமைப்புகள் & கட்டணங்கள்', driverProfile: 'ஓட்டுநர் விவரம்',
         driverName: 'ஓட்டுநர் பெயர்', vehicleNo: 'வாகன எண்', tariffEditor: 'கட்டண விபரம்',
         baseFareRs: 'ஆரம்பக் கட்டணம் (Rs.)', baseDistKm: 'ஆரம்ப தூரம் (km)',
@@ -586,7 +618,8 @@
         extrasLabel: 'கூடுதல் கட்டணங்கள்', nightSurcharge: 'இரவு கட்டணம் (+20%)',
         grandTotal: 'மொத்த தொகை', shareBtn: 'பகிர்', printBtn: 'அச்சிடு', doneBtn: 'முடிந்தது / புதிய பயணம்',
         noHistory: 'இதுவரை பயண வரலாறு இல்லை.', settingsSaved: 'அமைப்புகள் சேமிக்கப்பட்டன!',
-        cantSwitchTrip: 'பயணத்தின் போது வாகனத்தை மாற்ற முடியாது.', copiedClip: 'ரசீது நகலெடுக்கப்பட்டது!'
+        cantSwitchTrip: 'பயணத்தின் போது வாகனத்தை மாற்ற முடியாது.', copiedClip: 'ரசீது நகலெடுக்கப்பட்டது!',
+        tripRestored: 'முந்தைய பயணம் தானாக மீட்கப்பட்டது!', autoResumed: 'வாகனம் நகர்ந்ததால் காத்திருப்பு நிறுத்தப்பட்டது'
       },
       en: {
         appTitle: 'Taxi Live Meter Pro', selectVehicle: 'Vehicle Category', totalFare: 'Total Fare',
@@ -595,10 +628,13 @@
         simSpeedLabel: 'Demo Speed', startTrip: 'Start Trip',
         waitingBtn: 'Waiting', resumeBtn: 'Resume', addExtrasBtn: 'Extra Charge',
         slideToEnd: 'Slide right to End Trip →', statusIdle: 'Idle / Ready',
-        statusRunning: 'Trip Active', statusWaiting: 'Waiting Mode',
+        statusRunning: 'Trip Active', statusWaiting: 'Auto Waiting', statusManualWait: 'Manual Waiting',
         navMeter: 'Meter', navMap: 'Route', navAnalytics: 'Earnings', navSettings: 'Settings',
         analyticsTitle: 'Earnings & History', todayEarnings: "Today's Earnings",
-        totalTrips: 'Total Trips', totalDist: 'Total Distance', avgFare: 'Avg Fare', clearBtn: 'Clear',
+        totalTrips: 'Total Trips', totalDist: 'Total Distance', avgFare: 'Avg Fare',
+        recentChart: 'Recent Trip Earnings (Rs.)', clearBtn: 'Clear',
+        confirmClearTitle: 'Clear All Trip History?', confirmClearDesc: 'All saved trip records will be permanently deleted.',
+        cancelBtn: 'Cancel', deleteAllBtn: 'Delete All',
         settingsTitle: 'Settings & Tariffs', driverProfile: 'Driver Profile',
         driverName: 'Driver Name', vehicleNo: 'Vehicle No', tariffEditor: 'Vehicle Tariff',
         baseFareRs: 'Base Fare (Rs.)', baseDistKm: 'Included Dist (km)',
@@ -611,7 +647,8 @@
         extrasLabel: 'Extra Charges', nightSurcharge: 'Night Surcharge (+20%)',
         grandTotal: 'Grand Total', shareBtn: 'Share', printBtn: 'Print', doneBtn: 'Done / New Hire',
         noHistory: 'No completed trips yet.', settingsSaved: 'Settings saved!',
-        cantSwitchTrip: 'Cannot switch vehicle during an active trip.', copiedClip: 'Receipt copied!'
+        cantSwitchTrip: 'Cannot switch vehicle during an active trip.', copiedClip: 'Receipt copied!',
+        tripRestored: 'Previous active trip restored!', autoResumed: 'Vehicle moving: Waiting mode resumed'
       }
     };
 
@@ -623,36 +660,45 @@
       van:  { id: 'van',  icon: '🚐', nameTa: 'வேன்',           nameEn: 'Van',  baseFare: 300, baseDist: 1.0, perKm: 180, waitPerMin: 12 }
     };
 
+    const STORAGE_KEY = 'taxiLiveMeterPro_v4';
+    const ACTIVE_TRIP_KEY = 'taxiLiveMeterPro_activeTrip_v4';
+
     let state = {
       lang: 'ta', dayMode: false, voiceEnabled: true, soundEnabled: true, hapticEnabled: true,
       driverName: 'Kumar', vehicleNo: 'NP AB-4521', selectedVehicle: 'tuk',
       vehicles: JSON.parse(JSON.stringify(DEFAULT_VEHICLES)), nightTariff: false,
-      calibrationFactor: 1.00, // 0.90 to 1.15 odometer calibration
-      mode: 'gps', // REAL OFFLINE GPS DEFAULT!
+      calibrationFactor: 1.00,
+      mode: 'gps',
       simSpeed: 35, status: 'idle', manualWaiting: false, lowSpeedSeconds: 0,
       distanceKm: 0, speedKmh: 0, tripSeconds: 0, waitSeconds: 0, extras: [],
       routeCoords: [],
-      // Precision Zero-Lag Offline GNSS Engine State
-      lastAnchor: null, // { lat, lng, time, accuracy }
-      latestFix: null,
-      lastGpsFixTime: 0,
-      gpsPointsCount: 0,
-      rawFixesCount: 0,
+      lastAnchor: null, latestFix: null, lastGpsFixTime: 0, lastGpsTimestamp: 0,
+      gpsPointsCount: 0, rawFixesCount: 0,
       simCoords: { lat: 9.6615, lng: 80.0255 }, simAngle: 0,
       watchId: null, isNativeCap: false,
       timerInterval: null, wakeLock: null, activeReceipt: null, history: []
     };
 
     function initApp() {
-      loadStorage(); applyTheme(); renderVehicleSelector(); applyTranslations();
-      setTrackingMode(state.mode); initSlideToEnd();
-      populateSettingsUI(); updateMeterUI(); renderAnalyticsAndHistory();
-      startBackgroundGpsWarmup();
+      loadStorage();
+      applyTheme();
+      document.getElementById('iconVoice').textContent = state.voiceEnabled ? '🗣️' : '🔇';
+      renderVehicleSelector();
+      applyTranslations();
+      setTrackingMode(state.mode);
+      initSlideToEnd();
+      populateSettingsUI();
+      restoreActiveTripIfAny();
+      updateMeterUI();
+      renderAnalyticsAndHistory();
+      window.addEventListener('resize', () => {
+        if (!document.getElementById('tab-map').classList.contains('hidden')) drawOfflineRadar();
+      });
     }
 
     function loadStorage() {
       try {
-        const s = JSON.parse(localStorage.getItem('taxiLiveMeterPro_v2') || '{}');
+        const s = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem('taxiLiveMeterPro_v2') || '{}');
         Object.assign(state, {
           lang: s.lang || state.lang,
           dayMode: typeof s.dayMode === 'boolean' ? s.dayMode : state.dayMode,
@@ -672,21 +718,72 @@
 
     function saveStorage() {
       try {
-        localStorage.setItem('taxiLiveMeterPro_v2', JSON.stringify({
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
           lang: state.lang, dayMode: state.dayMode, voiceEnabled: state.voiceEnabled,
           soundEnabled: state.soundEnabled, hapticEnabled: state.hapticEnabled,
           driverName: state.driverName, vehicleNo: state.vehicleNo,
           selectedVehicle: state.selectedVehicle, vehicles: state.vehicles,
           nightTariff: state.nightTariff, calibrationFactor: state.calibrationFactor,
-          history: state.history.slice(0, 120)
+          history: state.history.slice(0, 150)
         }));
       } catch (e) {}
     }
 
-    // ================= NATIVE ANDROID / WEB OFFLINE GNSS ENGINE =================
-    async function startBackgroundGpsWarmup() {
+    function saveActiveTripSnapshot() {
+      if (state.status === 'idle') {
+        localStorage.removeItem(ACTIVE_TRIP_KEY);
+        return;
+      }
+      try {
+        localStorage.setItem(ACTIVE_TRIP_KEY, JSON.stringify({
+          savedAt: Date.now(),
+          selectedVehicle: state.selectedVehicle,
+          mode: state.mode,
+          manualWaiting: state.manualWaiting,
+          distanceKm: state.distanceKm,
+          tripSeconds: state.tripSeconds,
+          waitSeconds: state.waitSeconds,
+          extras: state.extras,
+          lastAnchor: state.lastAnchor,
+          gpsPointsCount: state.gpsPointsCount,
+          routeCoords: state.routeCoords.slice(-600)
+        }));
+      } catch (e) {}
+    }
+
+    function restoreActiveTripIfAny() {
+      try {
+        const snap = JSON.parse(localStorage.getItem(ACTIVE_TRIP_KEY) || 'null');
+        if (!snap || (Date.now() - snap.savedAt) > 12 * 3600 * 1000) return;
+        const elapsedGap = Math.max(0, Math.floor((Date.now() - snap.savedAt) / 1000));
+        state.selectedVehicle = snap.selectedVehicle || state.selectedVehicle;
+        state.mode = snap.mode || 'gps';
+        state.manualWaiting = !!snap.manualWaiting;
+        state.distanceKm = Number(snap.distanceKm) || 0;
+        state.tripSeconds = (Number(snap.tripSeconds) || 0) + elapsedGap;
+        state.waitSeconds = Number(snap.waitSeconds) || 0;
+        state.extras = Array.isArray(snap.extras) ? snap.extras : [];
+        state.lastAnchor = snap.lastAnchor || null;
+        state.gpsPointsCount = Number(snap.gpsPointsCount) || 0;
+        state.routeCoords = Array.isArray(snap.routeCoords) ? snap.routeCoords : [];
+        state.status = state.manualWaiting ? 'waiting' : 'running';
+
+        setTrackingMode(state.mode);
+        renderVehicleSelector();
+        document.getElementById('btnWaitText').textContent = state.manualWaiting ? t('resumeBtn') : t('waitingBtn');
+        document.getElementById('controlsIdle').classList.add('hidden');
+        document.getElementById('controlsActive').classList.remove('hidden');
+        requestWakeLock();
+        clearInterval(state.timerInterval);
+        state.timerInterval = setInterval(tripTick, 1000);
+        showToast(t('tripRestored'));
+      } catch (e) {}
+    }
+
+    // ================= CONTINUOUS OFFLINE GNSS ENGINE (ZERO RESTART DELAY) =================
+    async function ensureGpsRunning() {
       if (state.mode !== 'gps') return;
-      await stopGpsWatch();
+      if (state.watchId !== null) return; // Already warm & active!
 
       const capGeo = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation;
       if (capGeo) {
@@ -739,23 +836,28 @@
 
     function handleGpsPosition(pos) {
       const { latitude, longitude, accuracy, speed } = pos.coords;
-      const now = Date.now();
-      const acc = Math.round(accuracy || 20);
-      state.lastGpsFixTime = now;
+      const fixTime = (typeof pos.timestamp === 'number' && pos.timestamp > 0) ? pos.timestamp : Date.now();
+
+      // Ignore duplicate/stale OS-cached fixes
+      if (fixTime <= state.lastGpsTimestamp) return;
+      state.lastGpsTimestamp = fixTime;
+      state.lastGpsFixTime = Date.now();
       state.rawFixesCount++;
 
-      // Update Signal UI
+      const acc = Math.round(accuracy || 20);
       document.getElementById('gpsAccuracyVal').textContent = '±' + acc + 'm';
+      document.getElementById('radarCoords').textContent = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+
       const bars = document.getElementById('gpsBars');
       const lockEl = document.getElementById('gpsLockState');
       const engineTag = state.isNativeCap ? 'GNSS' : 'GPS';
 
-      if (acc <= 20) {
+      if (acc <= 25) {
         bars.className = 'gps-bars good';
         lockEl.textContent = state.lang === 'ta' ? 'மிகத் துல்லியம்' : 'Locked';
         lockEl.style.color = '#10B981';
         document.getElementById('gpsHeaderStatus').textContent = `🛰️ ${engineTag} • ±${acc}m`;
-      } else if (acc <= 75) {
+      } else if (acc <= 80) {
         bars.className = 'gps-bars mid';
         lockEl.textContent = state.lang === 'ta' ? 'இணைந்தது' : 'Good';
         lockEl.style.color = '#F59E0B';
@@ -767,27 +869,29 @@
         document.getElementById('gpsHeaderStatus').textContent = `🛰️ Weak • ±${acc}m`;
       }
 
-      // Always store latest valid fix for instant trip start
       if (acc <= 120) {
-        state.latestFix = { lat: latitude, lng: longitude, accuracy: acc, time: now };
+        state.latestFix = { lat: latitude, lng: longitude, accuracy: acc, time: fixTime };
       }
 
       if (state.status === 'idle' || state.mode !== 'gps') return;
 
-      // Hardware Satellite Doppler Speed (works 100% offline directly from GNSS chip)
       const dopplerKmh = (typeof speed === 'number' && !isNaN(speed) && speed >= 0) ? (speed * 3.6) : null;
 
-      // Reject extreme satellite scatter (> 100m)
+      // Auto-resume manual waiting if vehicle clearly starts driving (> 12 km/h)
+      if (state.manualWaiting && dopplerKmh !== null && dopplerKmh >= 12) {
+        state.manualWaiting = false;
+        document.getElementById('btnWaitText').textContent = t('waitingBtn');
+        showToast(t('autoResumed'));
+      }
+
       if (acc > 100) {
-        // If coordinates are noisy in a tunnel/trees, still display hardware Doppler speed
         if (dopplerKmh !== null) state.speedKmh = dopplerKmh;
         updateMeterUI();
         return;
       }
 
-      // FIRST FIX DURING TRIP: Lock real starting point with ZERO jump
       if (!state.lastAnchor) {
-        state.lastAnchor = { lat: latitude, lng: longitude, time: now, accuracy: acc };
+        state.lastAnchor = { lat: latitude, lng: longitude, time: fixTime, accuracy: acc };
         state.routeCoords.push([latitude, longitude]);
         state.gpsPointsCount = 1;
         document.getElementById('gpsPointsVal').textContent = `1/${state.rawFixesCount}`;
@@ -795,18 +899,14 @@
         return;
       }
 
-      const dtSec = Math.max(0.2, (now - state.lastAnchor.time) / 1000);
+      const dtSec = Math.max(0.25, (fixTime - state.lastAnchor.time) / 1000);
       const rawStepKm = haversineKm(state.lastAnchor.lat, state.lastAnchor.lng, latitude, longitude);
       const stepMeters = rawStepKm * 1000;
       const impliedKmh = (rawStepKm / dtSec) * 3600;
 
-      // Reject physically impossible GPS teleport glitches (> 190 km/h)
-      if (impliedKmh > 190 && stepMeters > 60) return;
+      // Reject physically impossible GPS teleportation spikes (> 180 km/h)
+      if (impliedKmh > 180 && stepMeters > 50) return;
 
-      // ZERO-LAG HYBRID DISTANCE LOGIC:
-      // 1) If satellite Doppler confirms vehicle is moving (>= 2.5 km/h), accept any step >= 2.5m immediately!
-      // 2) If vehicle is stopped (Doppler < 1.5 km/h), require larger step (12m+) to block stationary jitter.
-      // 3) If Doppler speed is unavailable, accept step >= 4m when implied speed is realistic (2.5 - 160 km/h).
       let shouldCountStep = false;
       if (dopplerKmh !== null) {
         if (dopplerKmh >= 2.5 && stepMeters >= 2.5) {
@@ -823,13 +923,12 @@
 
       if (shouldCountStep) {
         state.distanceKm += rawStepKm * state.calibrationFactor;
-        state.lastAnchor = { lat: latitude, lng: longitude, time: now, accuracy: acc };
+        state.lastAnchor = { lat: latitude, lng: longitude, time: fixTime, accuracy: acc };
         state.routeCoords.push([latitude, longitude]);
         state.gpsPointsCount++;
         state.speedKmh = dopplerKmh !== null ? dopplerKmh : impliedKmh;
         drawOfflineRadar();
       } else {
-        // Update displayed speed smoothly even when crawling
         state.speedKmh = (dopplerKmh !== null && dopplerKmh >= 1.5) ? dopplerKmh : 0;
       }
 
@@ -860,15 +959,18 @@
       state.gpsPointsCount = 0;
       state.rawFixesCount = 0;
 
+      document.getElementById('btnWaitText').textContent = t('waitingBtn');
+
       if (state.mode === 'gps') {
-        if (state.latestFix && state.latestFix.accuracy <= 100 && (Date.now() - state.latestFix.time) < 30000) {
-          state.lastAnchor = { ...state.latestFix, time: Date.now() };
+        // Use already-warm latestFix immediately without restarting GPS watcher!
+        if (state.latestFix && state.latestFix.accuracy <= 100 && (Date.now() - state.lastGpsFixTime) < 30000) {
+          state.lastAnchor = { ...state.latestFix };
           state.routeCoords.push([state.latestFix.lat, state.latestFix.lng]);
           state.gpsPointsCount = 1;
         } else {
           state.lastAnchor = null;
         }
-        startBackgroundGpsWarmup();
+        ensureGpsRunning();
       } else {
         state.routeCoords.push([state.simCoords.lat, state.simCoords.lng]);
       }
@@ -881,6 +983,7 @@
 
       clearInterval(state.timerInterval);
       state.timerInterval = setInterval(tripTick, 1000);
+      saveActiveTripSnapshot();
       updateMeterUI();
       drawOfflineRadar();
     }
@@ -898,10 +1001,10 @@
           state.simCoords.lat += (stepKm / 111) * Math.cos(state.simAngle);
           state.simCoords.lng += (stepKm / 111) * Math.sin(state.simAngle);
           state.routeCoords.push([state.simCoords.lat, state.simCoords.lng]);
+          document.getElementById('radarCoords').textContent = `${state.simCoords.lat.toFixed(5)}, ${state.simCoords.lng.toFixed(5)}`;
           drawOfflineRadar();
         }
       } else {
-        // Only decay displayed speed to 0 if NO raw GPS fix arrived for > 6 seconds
         if (state.lastGpsFixTime && (Date.now() - state.lastGpsFixTime) > 6000) {
           state.speedKmh = 0;
         }
@@ -915,13 +1018,17 @@
       } else {
         state.status = 'running';
       }
+
+      if (state.tripSeconds % 2 === 0) saveActiveTripSnapshot();
       updateMeterUI();
     }
 
     function toggleManualWaiting() {
       state.manualWaiting = !state.manualWaiting;
       document.getElementById('btnWaitText').textContent = state.manualWaiting ? t('resumeBtn') : t('waitingBtn');
-      playChime(state.manualWaiting ? 440 : 620, 0.12); vibrate(30); updateMeterUI();
+      playChime(state.manualWaiting ? 440 : 620, 0.12); vibrate(30);
+      saveActiveTripSnapshot();
+      updateMeterUI();
     }
 
     function endTrip() {
@@ -941,9 +1048,12 @@
       state.history.unshift(tripRecord);
       state.activeReceipt = tripRecord;
       state.status = 'idle';
+      state.manualWaiting = false;
       state.speedKmh = 0;
+      localStorage.removeItem(ACTIVE_TRIP_KEY);
       saveStorage();
 
+      document.getElementById('btnWaitText').textContent = t('waitingBtn');
       document.getElementById('controlsActive').classList.add('hidden');
       document.getElementById('controlsIdle').classList.remove('hidden');
       playChime(520, 0.25); vibrate([40, 40, 80]);
@@ -953,7 +1063,7 @@
       renderAnalyticsAndHistory();
     }
 
-    // ================= 100% OFFLINE LIVE ROUTE CANVAS (NO INTERNET NEEDED) =================
+    // ================= 100% OFFLINE LIVE ROUTE CANVAS (COSINE-CORRECTED) =================
     function drawOfflineRadar() {
       const canvas = document.getElementById('routeCanvas');
       if (!canvas) return;
@@ -965,7 +1075,6 @@
       ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
       const W = rect.width, H = rect.height;
 
-      // Dark Radar Grid Background
       ctx.fillStyle = '#060912';
       ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
@@ -973,7 +1082,6 @@
       for (let x = 0; x < W; x += 36) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
       for (let y = 0; y < H; y += 36) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
 
-      // Radar Circles
       ctx.strokeStyle = 'rgba(250, 204, 21, 0.1)';
       [70, 140, 210].forEach(r => { ctx.beginPath(); ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2); ctx.stroke(); });
 
@@ -986,24 +1094,23 @@
         return;
       }
 
-      // Auto-scale bounding box to fit canvas nicely
       let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
       pts.forEach(([lat, lng]) => {
         if (lat < minLat) minLat = lat; if (lat > maxLat) maxLat = lat;
         if (lng < minLng) minLng = lng; if (lng > maxLng) maxLng = lng;
       });
-      const pad = 60;
-      const spanLat = Math.max(0.001, maxLat - minLat);
-      const spanLng = Math.max(0.001, maxLng - minLng);
-      const scale = Math.min((W - pad * 2) / spanLng, (H - pad * 2) / spanLat);
       const midLat = (minLat + maxLat) / 2, midLng = (minLng + maxLng) / 2;
+      const cosLat = Math.cos(midLat * Math.PI / 180);
+      const pad = 64;
+      const spanLat = Math.max(0.0008, maxLat - minLat);
+      const spanLng = Math.max(0.0008, (maxLng - minLng) * cosLat);
+      const scale = Math.min((W - pad * 2) / spanLng, (H - pad * 2) / spanLat);
 
       const toXY = ([lat, lng]) => [
-        W / 2 + (lng - midLng) * scale,
+        W / 2 + (lng - midLng) * cosLat * scale,
         H / 2 - (lat - midLat) * scale
       ];
 
-      // Draw Glowing Yellow Route Line
       ctx.beginPath();
       pts.forEach((p, idx) => {
         const [x, y] = toXY(p);
@@ -1015,12 +1122,10 @@
       ctx.lineJoin = 'round';
       ctx.stroke();
 
-      // Start Pin (Green)
       const [sx, sy] = toXY(pts[0]);
       ctx.fillStyle = '#10B981';
       ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill();
 
-      // Current Position Pin (Pulsing Yellow)
       const [cx, cy] = toXY(pts[pts.length - 1]);
       ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
       ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.fill();
@@ -1058,8 +1163,10 @@
 
       const dot = document.getElementById('statusDot'), lbl = document.getElementById('statusLabel');
       if (state.status === 'running') { dot.className = 'dot run'; lbl.textContent = t('statusRunning'); }
-      else if (state.status === 'waiting') { dot.className = 'dot wait'; lbl.textContent = t('statusWaiting'); }
-      else { dot.className = 'dot'; lbl.textContent = t('statusIdle'); }
+      else if (state.status === 'waiting') {
+        dot.className = 'dot wait';
+        lbl.textContent = state.manualWaiting ? t('statusManualWait') : t('statusWaiting');
+      } else { dot.className = 'dot'; lbl.textContent = t('statusIdle'); }
 
       const exPill = document.getElementById('extraPill');
       if (fb.extrasTotal > 0 && state.status !== 'idle') {
@@ -1078,6 +1185,7 @@
     function applyTranslations() {
       document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
       document.getElementById('btnLang').textContent = state.lang === 'ta' ? 'EN' : 'தமிழ்';
+      document.getElementById('btnWaitText').textContent = state.manualWaiting ? t('resumeBtn') : t('waitingBtn');
       renderVehicleSelector(); updateMeterUI();
     }
     function toggleLanguage() { state.lang = state.lang === 'ta' ? 'en' : 'ta'; applyTranslations(); saveStorage(); }
@@ -1152,7 +1260,7 @@
       document.getElementById('gpsInfoPanel').classList.toggle('hidden', mode !== 'gps');
       document.getElementById('simControls').classList.toggle('hidden', mode !== 'sim');
       if (mode === 'gps') {
-        startBackgroundGpsWarmup();
+        ensureGpsRunning();
       } else {
         stopGpsWatch();
         document.getElementById('gpsBars').className = 'gps-bars good';
@@ -1174,55 +1282,74 @@
     function initSlideToEnd() {
       const track = document.getElementById('slideToEndTrack'), thumb = document.getElementById('slideThumb'), fill = document.getElementById('slideFill');
       let dragging = false, startX = 0, maxDist = 0;
-      const startDrag = x => { dragging = true; startX = x; maxDist = track.clientWidth - thumb.clientWidth - 8; };
+      const startDrag = x => { dragging = true; startX = x; maxDist = Math.max(10, track.clientWidth - thumb.clientWidth - 8); };
       const moveDrag = x => {
         if (!dragging) return;
         const dx = Math.max(0, Math.min(maxDist, x - startX));
         thumb.style.transform = `translateX(${dx}px)`; fill.style.width = `${dx + 24}px`;
-        if (dx >= maxDist * 0.86) { dragging = false; resetSlider(); endTrip(); }
+        if (dx >= maxDist * 0.85) { dragging = false; resetSlider(); endTrip(); }
       };
       const resetSlider = () => { dragging = false; thumb.style.transform = 'translateX(0px)'; fill.style.width = '0px'; };
       thumb.addEventListener('mousedown', e => startDrag(e.clientX));
       window.addEventListener('mousemove', e => moveDrag(e.clientX));
       window.addEventListener('mouseup', resetSlider);
       thumb.addEventListener('touchstart', e => startDrag(e.touches[0].clientX), { passive: true });
-      window.addEventListener('touchmove', e => { if (dragging) moveDrag(e.touches[0].clientX); }, { passive: true });
+      window.addEventListener('touchmove', e => { if (dragging && e.touches[0]) moveDrag(e.touches[0].clientX); }, { passive: true });
       window.addEventListener('touchend', resetSlider);
+      window.addEventListener('touchcancel', resetSlider);
     }
 
     function openModal(id) { document.getElementById(id).classList.remove('hidden'); if (id === 'extraModal') renderExtrasList(); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
-    function addExtraCharge(label, amount) { state.extras.push({ label, amount: Number(amount) }); renderExtrasList(); updateMeterUI(); playChime(880, 0.08); }
-    function addCustomExtra() { const inp = document.getElementById('customExtraAmt'), val = Number(inp.value); if (val > 0) { addExtraCharge('Extra', val); inp.value = ''; } }
+    function addExtraCharge(label, amount) {
+      state.extras.push({ label, amount: Number(amount) });
+      renderExtrasList(); updateMeterUI(); saveActiveTripSnapshot(); playChime(880, 0.08);
+    }
+    function addCustomExtra() {
+      const inp = document.getElementById('customExtraAmt'), val = Number(inp.value);
+      if (val > 0) { addExtraCharge('Extra', val); inp.value = ''; }
+    }
     function renderExtrasList() {
-      document.getElementById('extrasAddedList').innerHTML = state.extras.map((e, i) => `
+      const el = document.getElementById('extrasAddedList');
+      if (!state.extras.length) {
+        el.innerHTML = `<div style="text-align:center;font-size:11px;color:var(--muted);padding:6px;">--</div>`;
+        return;
+      }
+      el.innerHTML = state.extras.map((e, i) => `
         <div class="sub-card row-between" style="padding:7px 10px;font-size:12px;">
           <span>${e.label}</span>
           <div><span class="mono" style="color:var(--yellow);font-weight:800;margin-right:8px;">Rs.${e.amount}</span>
-          <button onclick="state.extras.splice(${i},1);renderExtrasList();updateMeterUI();" style="background:none;border:none;color:#FB7185;font-weight:900;cursor:pointer;">×</button></div>
+          <button onclick="state.extras.splice(${i},1);renderExtrasList();updateMeterUI();saveActiveTripSnapshot();" style="background:none;border:none;color:#FB7185;font-weight:900;cursor:pointer;">×</button></div>
         </div>`).join('');
     }
 
     function showReceiptModal(rec) {
-      document.getElementById('recTotal').textContent = `Rs. ${rec.total.toFixed(2)}`;
-      document.getElementById('recMeta').textContent = `ID: #${rec.id} • ${new Date(rec.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      state.activeReceipt = rec;
+      const b = rec.breakdown || { base: rec.total, distCharge: 0, waitCharge: 0, extrasTotal: 0, nightCharge: 0 };
+      document.getElementById('recTotal').textContent = `Rs. ${Number(rec.total).toFixed(2)}`;
+      document.getElementById('recMeta').textContent = `ID: #${rec.id} • ${new Date(rec.date).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
       document.getElementById('recDriver').textContent = `${state.driverName} (${state.vehicleNo})`;
-      document.getElementById('recBase').textContent = `Rs. ${rec.breakdown.base.toFixed(2)}`;
-      document.getElementById('recDist').textContent = rec.distanceKm.toFixed(2);
-      document.getElementById('recDistCharge').textContent = `Rs. ${rec.breakdown.distCharge.toFixed(2)}`;
-      document.getElementById('recWait').textContent = formatTime(rec.waitSeconds, false);
-      document.getElementById('recWaitCharge').textContent = `Rs. ${rec.breakdown.waitCharge.toFixed(2)}`;
-      document.getElementById('recExtraRow').classList.toggle('hidden', rec.breakdown.extrasTotal <= 0);
-      document.getElementById('recExtraCharge').textContent = `Rs. ${rec.breakdown.extrasTotal.toFixed(2)}`;
-      document.getElementById('recNightRow').classList.toggle('hidden', rec.breakdown.nightCharge <= 0);
-      document.getElementById('recNightCharge').textContent = `Rs. ${rec.breakdown.nightCharge.toFixed(2)}`;
-      document.getElementById('recGrandTotal').textContent = `Rs. ${rec.total.toFixed(2)}`;
+      document.getElementById('recBase').textContent = `Rs. ${Number(b.base).toFixed(2)}`;
+      document.getElementById('recDist').textContent = Number(rec.distanceKm).toFixed(2);
+      document.getElementById('recDistCharge').textContent = `Rs. ${Number(b.distCharge).toFixed(2)}`;
+      document.getElementById('recWait').textContent = formatTime(rec.waitSeconds || 0, false);
+      document.getElementById('recWaitCharge').textContent = `Rs. ${Number(b.waitCharge).toFixed(2)}`;
+      document.getElementById('recExtraRow').classList.toggle('hidden', (b.extrasTotal || 0) <= 0);
+      document.getElementById('recExtraCharge').textContent = `Rs. ${Number(b.extrasTotal || 0).toFixed(2)}`;
+      document.getElementById('recNightRow').classList.toggle('hidden', (b.nightCharge || 0) <= 0);
+      document.getElementById('recNightCharge').textContent = `Rs. ${Number(b.nightCharge || 0).toFixed(2)}`;
+      document.getElementById('recGrandTotal').textContent = `Rs. ${Number(rec.total).toFixed(2)}`;
       openModal('receiptModal');
+    }
+
+    function openHistoryReceipt(tripId) {
+      const rec = state.history.find(h => h.id === tripId);
+      if (rec) showReceiptModal(rec);
     }
 
     function getReceiptShareText() {
       const r = state.activeReceipt; if (!r) return '';
-      return `🚕 Taxi Live Meter Pro - E-Receipt\nID: #${r.id}\nVehicle: ${r.vehicle} (${state.vehicleNo})\nDistance: ${r.distanceKm} km\nTotal Fare: Rs. ${r.total.toFixed(2)}`;
+      return `🚕 Taxi Live Meter Pro - E-Receipt\nID: #${r.id}\nVehicle: ${r.vehicle} (${state.vehicleNo})\nDistance: ${r.distanceKm} km\nTotal Fare: Rs. ${Number(r.total).toFixed(2)}`;
     }
     function shareWhatsApp() { window.open('https://wa.me/?text=' + encodeURIComponent(getReceiptShareText()), '_blank'); }
     async function shareNative() {
@@ -1230,6 +1357,25 @@
       if (navigator.share) { try { await navigator.share({ title: 'Taxi Receipt', text }); return; } catch (e) {} }
       const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
       showToast(t('copiedClip'));
+    }
+
+    function renderEarningsChart() {
+      const el = document.getElementById('earningsChart');
+      const recent = state.history.slice(0, 7).reverse();
+      if (!recent.length) {
+        el.innerHTML = `<span style="font-size:11px;color:var(--muted);align-self:center;">${t('noHistory')}</span>`;
+        return;
+      }
+      const maxVal = Math.max(100, ...recent.map(r => r.total));
+      const bars = recent.map((r, i) => {
+        const hPct = Math.max(10, Math.round((r.total / maxVal) * 76));
+        return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;">
+          <span class="mono" style="font-size:9px;color:var(--yellow);font-weight:800;">${Math.round(r.total)}</span>
+          <div style="width:70%;max-width:26px;height:${hPct}px;background:linear-gradient(180deg,#FACC15,#F59E0B);border-radius:6px 6px 2px 2px;"></div>
+          <span class="mono" style="font-size:9px;color:var(--muted);">#${i + 1}</span>
+        </div>`;
+      }).join('');
+      el.innerHTML = `<div style="display:flex;align-items:flex-end;width:100%;height:100%;gap:6px;">${bars}</div>`;
     }
 
     function renderAnalyticsAndHistory() {
@@ -1242,13 +1388,21 @@
       document.getElementById('kpiTrips').textContent = state.history.length;
       document.getElementById('kpiDist').textContent = totalDist.toFixed(1);
       document.getElementById('kpiAvg').textContent = state.history.length ? Math.round(totalAmt / state.history.length) : 0;
+      renderEarningsChart();
 
       const filtered = state.history.filter(h => h.id.toLowerCase().includes(q) || h.vehicle.toLowerCase().includes(q));
       document.getElementById('historyList').innerHTML = filtered.length
-        ? filtered.map(h => `<div class="sub-card row-between"><div><div style="font-size:12px;font-weight:800;">${h.vehicle} <span class="mono" style="color:var(--muted);">#${h.id}</span></div><div style="font-size:10px;color:var(--muted);margin-top:2px;">${new Date(h.date).toLocaleString()} • ${h.distanceKm} km</div></div><div class="mono" style="font-size:14px;font-weight:900;color:var(--yellow);">Rs. ${h.total.toFixed(0)}</div></div>`).join('')
+        ? filtered.map(h => `<div onclick="openHistoryReceipt('${h.id}')" class="sub-card row-between hist-item"><div><div style="font-size:12px;font-weight:800;">${h.vehicle} <span class="mono" style="color:var(--muted);">#${h.id}</span></div><div style="font-size:10px;color:var(--muted);margin-top:2px;">${new Date(h.date).toLocaleString()} • ${h.distanceKm} km</div></div><div class="mono" style="font-size:14px;font-weight:900;color:var(--yellow);">Rs. ${h.total.toFixed(0)}</div></div>`).join('')
         : `<div style="text-align:center;font-size:12px;color:var(--muted);padding:20px;">${t('noHistory')}</div>`;
     }
-    function clearAllHistory() { state.history = []; saveStorage(); renderAnalyticsAndHistory(); }
+
+    function confirmClearHistory() {
+      state.history = [];
+      saveStorage();
+      closeModal('confirmClearModal');
+      renderAnalyticsAndHistory();
+    }
+
     function exportTripsCSV() {
       const rows = [['ID','Date','Vehicle','Distance_km','Total_LKR'], ...state.history.map(h => [h.id, h.date, h.vehicle, h.distanceKm, h.total])];
       downloadBlob(rows.map(r => r.join(',')).join('\n'), 'taxi-trips.csv', 'text/csv');
