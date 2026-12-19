@@ -8,7 +8,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Taxi Live Meter Pro" />
-  <link rel="icon" type="image/png" href="https://placehold.co/192x192/FACC15/090B10.png?text=TM" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="shortcut icon" type="image/png" href="app-icon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icon-192.png" />
   <title>Taxi Live Meter Pro | நேரடி கட்டண மீட்டர்</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
@@ -82,7 +85,7 @@
     <!-- TOP HEADER -->
     <header class="sticky top-0 z-30 glass-card border-x-0 border-t-0 px-4 py-3 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-yellow-300 to-amber-500 text-slate-950 flex items-center justify-center font-display font-black text-lg shadow-lg shadow-yellow-400/20">T</div>
+        <img src="app-icon.png" alt="Taxi Live Meter Pro" onerror="this.onerror=null;this.src='icon-192.png';" class="w-10 h-10 rounded-xl object-cover border border-yellow-400/50 shadow-lg shadow-yellow-400/20 bg-slate-900" />
         <div>
           <div class="flex items-center gap-1.5">
             <h1 class="text-sm font-extrabold tracking-tight leading-none" data-i18n="appTitle">Taxi Live Meter Pro</h1>
@@ -336,6 +339,7 @@
   <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
     <div id="receiptPrintArea" class="solid-card w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl my-auto">
       <div class="bg-gradient-to-r from-yellow-400 to-amber-400 text-slate-950 px-5 py-4 text-center">
+        <img src="app-icon.png" alt="Taxi Live Meter Pro" onerror="this.onerror=null;this.src='icon-192.png';" class="w-12 h-12 rounded-2xl object-cover mx-auto mb-1.5 border-2 border-slate-950/20 shadow-md" />
         <div class="text-[10px] font-black uppercase tracking-widest opacity-80" data-i18n="digitalReceipt">டிஜிட்டல் பயண ரசீது</div>
         <div id="recTotal" class="font-mono text-3xl font-black mt-0.5 tabular-nums">Rs. 0.00</div>
         <div id="recMeta" class="text-[11px] font-bold opacity-80 mt-0.5">ID: #TM-0000</div>
@@ -363,6 +367,10 @@
   </div>
 
   <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
+
     const I18N = {
       ta: {
         appTitle: 'Taxi Live Meter Pro', selectVehicle: 'வாகன வகை', totalFare: 'மொத்த கட்டணம்',
@@ -441,32 +449,27 @@
     let map = null, tileLayer = null, driverMarker = null, routePolyline = null;
 
     function initApp() {
-      loadStorage();
-      applyTheme();
-      renderVehicleSelector();
-      applyTranslations();
-      setTrackingMode(state.mode);
-      initSlideToEnd();
-      initMap();
-      populateSettingsUI();
-      updateMeterUI();
-      renderAnalyticsAndHistory();
+      loadStorage(); applyTheme(); renderVehicleSelector(); applyTranslations();
+      setTrackingMode(state.mode); initSlideToEnd(); initMap();
+      populateSettingsUI(); updateMeterUI(); renderAnalyticsAndHistory();
     }
 
     function loadStorage() {
       try {
         const saved = JSON.parse(localStorage.getItem('taxiLiveMeterPro_v1') || '{}');
-        if (saved.lang) state.lang = saved.lang;
-        if (typeof saved.dayMode === 'boolean') state.dayMode = saved.dayMode;
-        if (typeof saved.voiceEnabled === 'boolean') state.voiceEnabled = saved.voiceEnabled;
-        if (typeof saved.soundEnabled === 'boolean') state.soundEnabled = saved.soundEnabled;
-        if (typeof saved.hapticEnabled === 'boolean') state.hapticEnabled = saved.hapticEnabled;
-        if (saved.driverName) state.driverName = saved.driverName;
-        if (saved.vehicleNo) state.vehicleNo = saved.vehicleNo;
-        if (saved.selectedVehicle) state.selectedVehicle = saved.selectedVehicle;
-        if (saved.vehicles) state.vehicles = saved.vehicles;
-        if (typeof saved.nightTariff === 'boolean') state.nightTariff = saved.nightTariff;
-        if (Array.isArray(saved.history)) state.history = saved.history;
+        Object.assign(state, {
+          lang: saved.lang || state.lang,
+          dayMode: typeof saved.dayMode === 'boolean' ? saved.dayMode : state.dayMode,
+          voiceEnabled: typeof saved.voiceEnabled === 'boolean' ? saved.voiceEnabled : state.voiceEnabled,
+          soundEnabled: typeof saved.soundEnabled === 'boolean' ? saved.soundEnabled : state.soundEnabled,
+          hapticEnabled: typeof saved.hapticEnabled === 'boolean' ? saved.hapticEnabled : state.hapticEnabled,
+          driverName: saved.driverName || state.driverName,
+          vehicleNo: saved.vehicleNo || state.vehicleNo,
+          selectedVehicle: saved.selectedVehicle || state.selectedVehicle,
+          vehicles: saved.vehicles || state.vehicles,
+          nightTariff: typeof saved.nightTariff === 'boolean' ? saved.nightTariff : state.nightTariff,
+          history: Array.isArray(saved.history) ? saved.history : state.history
+        });
       } catch (e) {}
     }
 
@@ -483,18 +486,13 @@
     }
 
     function t(key) { return (I18N[state.lang] && I18N[state.lang][key]) || key; }
-
     function applyTranslations() {
       document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
       document.getElementById('btnLang').textContent = state.lang === 'ta' ? 'EN' : 'தமிழ்';
-      renderVehicleSelector();
-      updateMeterUI();
+      renderVehicleSelector(); updateMeterUI();
     }
-
     function toggleLanguage() { state.lang = state.lang === 'ta' ? 'en' : 'ta'; applyTranslations(); saveStorage(); }
-
     function toggleTheme() { state.dayMode = !state.dayMode; applyTheme(); saveStorage(); }
-
     function applyTheme() {
       document.body.classList.toggle('day-mode', state.dayMode);
       document.getElementById('iconMoon').textContent = state.dayMode ? '🌙' : '☀️';
@@ -504,24 +502,16 @@
           : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png');
       }
     }
-
     function toggleVoice() {
       state.voiceEnabled = !state.voiceEnabled;
       document.getElementById('iconVoice').textContent = state.voiceEnabled ? '🗣️' : '🔇';
       saveStorage();
       if (state.voiceEnabled) speak(state.lang === 'ta' ? 'குரல் உதவியாளர் இயக்கப்பட்டது' : 'Voice assistant enabled');
     }
-
     function speak(text) {
       if (!state.voiceEnabled || !('speechSynthesis' in window)) return;
-      try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = state.lang === 'ta' ? 'ta-IN' : 'en-US';
-        window.speechSynthesis.speak(u);
-      } catch (e) {}
+      try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = state.lang === 'ta' ? 'ta-IN' : 'en-US'; window.speechSynthesis.speak(u); } catch (e) {}
     }
-
     function playChime(freq = 660, dur = 0.12) {
       if (!state.soundEnabled) return;
       try {
@@ -534,43 +524,33 @@
         osc.start(); osc.stop(ctx.currentTime + dur);
       } catch (e) {}
     }
-
     function vibrate(ms = 35) { if (state.hapticEnabled && navigator.vibrate) navigator.vibrate(ms); }
 
     let toastTimer = null;
     function showToast(msg) {
       const b = document.getElementById('toastBanner');
       document.getElementById('toastMessage').textContent = msg;
-      b.classList.remove('hidden');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(hideToast, 3200);
+      b.classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 3200);
     }
     function hideToast() { document.getElementById('toastBanner').classList.add('hidden'); }
 
     function switchTab(tabId) {
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
       document.getElementById('tab-' + tabId).classList.remove('hidden');
-      document.querySelectorAll('.nav-btn').forEach(b => {
-        b.classList.remove('text-yellow-400', 'bg-yellow-400/10');
-        b.classList.add('text-muted');
-      });
+      document.querySelectorAll('.nav-btn').forEach(b => { b.classList.remove('text-yellow-400', 'bg-yellow-400/10'); b.classList.add('text-muted'); });
       const activeNav = document.getElementById('nav-' + tabId);
-      activeNav.classList.add('text-yellow-400', 'bg-yellow-400/10');
-      activeNav.classList.remove('text-muted');
+      activeNav.classList.add('text-yellow-400', 'bg-yellow-400/10'); activeNav.classList.remove('text-muted');
       if (tabId === 'map' && map) setTimeout(() => map.invalidateSize(), 150);
       if (tabId === 'analytics') renderAnalyticsAndHistory();
     }
 
     function renderVehicleSelector() {
-      const wrap = document.getElementById('vehicleSelector');
-      wrap.innerHTML = '';
+      const wrap = document.getElementById('vehicleSelector'); wrap.innerHTML = '';
       Object.values(state.vehicles).forEach(v => {
         const active = v.id === state.selectedVehicle;
         const btn = document.createElement('button');
         btn.onclick = () => selectVehicle(v.id);
-        btn.className = `shrink-0 px-3 py-2 rounded-2xl border transition flex items-center gap-1.5 text-xs font-bold ${
-          active ? 'bg-yellow-400 text-slate-950 border-yellow-400 shadow-md' : 'solid-card text-muted hover:opacity-90'
-        }`;
+        btn.className = `shrink-0 px-3 py-2 rounded-2xl border transition flex items-center gap-1.5 text-xs font-bold ${active ? 'bg-yellow-400 text-slate-950 border-yellow-400 shadow-md' : 'solid-card text-muted hover:opacity-90'}`;
         btn.innerHTML = `<span class="text-base">${v.icon}</span><span>${state.lang === 'ta' ? v.nameTa : v.nameEn}</span>`;
         wrap.appendChild(btn);
       });
@@ -578,16 +558,10 @@
       document.getElementById('rateChip').textContent = `Rs.${cur.baseFare} | ${cur.perKm}/km`;
       document.getElementById('nightBadge').classList.toggle('hidden', !state.nightTariff);
     }
-
     function selectVehicle(id) {
       if (state.status !== 'idle') { showToast(t('cantSwitchTrip')); return; }
-      state.selectedVehicle = id;
-      renderVehicleSelector();
-      updateMeterUI();
-      saveStorage();
-      vibrate(20);
+      state.selectedVehicle = id; renderVehicleSelector(); updateMeterUI(); saveStorage(); vibrate(20);
     }
-
     function setTrackingMode(mode) {
       state.mode = mode;
       const gpsBtn = document.getElementById('modeGpsBtn'), simBtn = document.getElementById('modeSimBtn');
@@ -604,43 +578,28 @@
         document.getElementById('gpsHeaderStatus').textContent = 'Demo • 5m';
       }
     }
-
     function updateSimSpeed(val) { state.simSpeed = Number(val); document.getElementById('simSpeedVal').textContent = val; }
     function simulateTrafficStop() { document.getElementById('simSpeedSlider').value = 0; updateSimSpeed(0); }
     function setSimPreset(val) { document.getElementById('simSpeedSlider').value = val; updateSimSpeed(val); }
 
-    async function requestWakeLock() {
-      try {
-        if ('wakeLock' in navigator) {
-          state.wakeLock = await navigator.wakeLock.request('screen');
-          document.getElementById('wakeLockBadge').classList.remove('hidden');
-        }
-      } catch (e) {}
-    }
-    function releaseWakeLock() {
-      try { if (state.wakeLock) { state.wakeLock.release(); state.wakeLock = null; } } catch (e) {}
-      document.getElementById('wakeLockBadge').classList.add('hidden');
-    }
+    async function requestWakeLock() { try { if ('wakeLock' in navigator) { state.wakeLock = await navigator.wakeLock.request('screen'); document.getElementById('wakeLockBadge').classList.remove('hidden'); } } catch (e) {} }
+    function releaseWakeLock() { try { if (state.wakeLock) { state.wakeLock.release(); state.wakeLock = null; } } catch (e) {} document.getElementById('wakeLockBadge').classList.add('hidden'); }
 
     function calculateFareBreakdown() {
       const v = state.vehicles[state.selectedVehicle];
       const base = v.baseFare;
-      const extraDist = Math.max(0, state.distanceKm - v.baseDist);
-      const distCharge = extraDist * v.perKm;
+      const distCharge = Math.max(0, state.distanceKm - v.baseDist) * v.perKm;
       const waitCharge = (state.waitSeconds / 60) * v.waitPerMin;
       const extrasTotal = state.extras.reduce((s, e) => s + e.amount, 0);
       const subTotal = base + distCharge + waitCharge + extrasTotal;
       const nightCharge = state.nightTariff ? subTotal * 0.2 : 0;
-      const total = subTotal + nightCharge;
-      return { base, distCharge, waitCharge, extrasTotal, nightCharge, total };
+      return { base, distCharge, waitCharge, extrasTotal, nightCharge, total: subTotal + nightCharge };
     }
-
     function formatTime(sec, includeHours = true) {
       const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
       const pad = n => String(n).padStart(2, '0');
       return includeHours ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
     }
-
     function haversineKm(lat1, lon1, lat2, lon2) {
       const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
       const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
@@ -648,22 +607,13 @@
     }
 
     function startTrip() {
-      state.status = 'running';
-      state.manualWaiting = false;
-      state.lowSpeedSeconds = 0;
-      state.distanceKm = 0;
-      state.speedKmh = 0;
-      state.tripSeconds = 0;
-      state.waitSeconds = 0;
-      state.extras = [];
+      state.status = 'running'; state.manualWaiting = false; state.lowSpeedSeconds = 0;
+      state.distanceKm = 0; state.speedKmh = 0; state.tripSeconds = 0; state.waitSeconds = 0; state.extras = [];
       state.routeCoords = [[state.currentCoords.lat, state.currentCoords.lng]];
       if (routePolyline) routePolyline.setLatLngs(state.routeCoords);
-
       document.getElementById('controlsIdle').classList.add('hidden');
       document.getElementById('controlsActive').classList.remove('hidden');
-      requestWakeLock();
-      playChime(780, 0.18);
-      vibrate(50);
+      requestWakeLock(); playChime(780, 0.18); vibrate(50);
       speak(state.lang === 'ta' ? 'பயணம் தொடங்கியது' : 'Trip started');
 
       if (state.mode === 'gps' && navigator.geolocation) {
@@ -674,47 +624,32 @@
           if (accuracy > 45) return;
           const stepKm = haversineKm(state.currentCoords.lat, state.currentCoords.lng, latitude, longitude);
           if (stepKm > 0.005 && stepKm < 0.5) {
-            state.distanceKm += stepKm;
-            state.currentCoords = { lat: latitude, lng: longitude };
+            state.distanceKm += stepKm; state.currentCoords = { lat: latitude, lng: longitude };
             updateMapPosition(latitude, longitude);
           }
           state.speedKmh = speed !== null ? Math.max(0, speed * 3.6) : (stepKm * 3600);
         }, () => showToast('GPS Signal weak'), { enableHighAccuracy: true, maximumAge: 1000 });
       }
-
-      clearInterval(state.timerInterval);
-      state.timerInterval = setInterval(tripTick, 1000);
-      updateMeterUI();
+      clearInterval(state.timerInterval); state.timerInterval = setInterval(tripTick, 1000); updateMeterUI();
     }
 
     function tripTick() {
       if (state.status === 'idle') return;
       state.tripSeconds++;
-
       if (state.mode === 'sim') {
         state.speedKmh = state.manualWaiting ? 0 : state.simSpeed;
         const stepKm = state.speedKmh / 3600;
         if (stepKm > 0) {
-          state.distanceKm += stepKm;
-          state.simAngle += 0.08;
-          const dLat = (stepKm / 111) * Math.cos(state.simAngle);
-          const dLng = (stepKm / 111) * Math.sin(state.simAngle);
-          state.currentCoords.lat += dLat;
-          state.currentCoords.lng += dLng;
+          state.distanceKm += stepKm; state.simAngle += 0.08;
+          state.currentCoords.lat += (stepKm / 111) * Math.cos(state.simAngle);
+          state.currentCoords.lng += (stepKm / 111) * Math.sin(state.simAngle);
           updateMapPosition(state.currentCoords.lat, state.currentCoords.lng);
         }
       }
-
-      if (state.speedKmh < 2) state.lowSpeedSeconds++;
-      else state.lowSpeedSeconds = 0;
-
+      state.lowSpeedSeconds = state.speedKmh < 2 ? state.lowSpeedSeconds + 1 : 0;
       const isAutoWaiting = state.lowSpeedSeconds >= 4;
-      if (state.manualWaiting || isAutoWaiting) {
-        state.status = 'waiting';
-        state.waitSeconds++;
-      } else {
-        state.status = 'running';
-      }
+      if (state.manualWaiting || isAutoWaiting) { state.status = 'waiting'; state.waitSeconds++; }
+      else { state.status = 'running'; }
       document.getElementById('autoWaitTag').classList.toggle('hidden', !isAutoWaiting);
       updateMeterUI();
     }
@@ -722,98 +657,61 @@
     function toggleManualWaiting() {
       state.manualWaiting = !state.manualWaiting;
       document.getElementById('btnWaitText').textContent = state.manualWaiting ? t('resumeBtn') : t('waitingBtn');
-      playChime(state.manualWaiting ? 440 : 620, 0.12);
-      vibrate(30);
-      updateMeterUI();
+      playChime(state.manualWaiting ? 440 : 620, 0.12); vibrate(30); updateMeterUI();
     }
 
     function endTrip() {
       clearInterval(state.timerInterval);
-      if (state.gpsWatchId !== null && navigator.geolocation) {
-        navigator.geolocation.clearWatch(state.gpsWatchId);
-        state.gpsWatchId = null;
-      }
+      if (state.gpsWatchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(state.gpsWatchId); state.gpsWatchId = null; }
       releaseWakeLock();
-
-      const fb = calculateFareBreakdown();
-      const v = state.vehicles[state.selectedVehicle];
+      const fb = calculateFareBreakdown(), v = state.vehicles[state.selectedVehicle];
       const tripRecord = {
-        id: 'TM-' + Math.floor(1000 + Math.random() * 9000),
-        date: new Date().toISOString(),
-        vehicle: v.icon + ' ' + v.nameEn,
-        distanceKm: Number(state.distanceKm.toFixed(2)),
-        tripSeconds: state.tripSeconds,
-        waitSeconds: state.waitSeconds,
-        breakdown: fb,
-        total: Number(fb.total.toFixed(2))
+        id: 'TM-' + Math.floor(1000 + Math.random() * 9000), date: new Date().toISOString(),
+        vehicle: v.icon + ' ' + v.nameEn, distanceKm: Number(state.distanceKm.toFixed(2)),
+        tripSeconds: state.tripSeconds, waitSeconds: state.waitSeconds, breakdown: fb, total: Number(fb.total.toFixed(2))
       };
-
-      state.history.unshift(tripRecord);
-      state.activeReceipt = tripRecord;
-      state.status = 'idle';
-      state.speedKmh = 0;
+      state.history.unshift(tripRecord); state.activeReceipt = tripRecord; state.status = 'idle'; state.speedKmh = 0;
       saveStorage();
-
       document.getElementById('controlsActive').classList.add('hidden');
       document.getElementById('controlsIdle').classList.remove('hidden');
-      playChime(520, 0.25);
-      vibrate([40, 40, 80]);
+      playChime(520, 0.25); vibrate([40, 40, 80]);
       speak(state.lang === 'ta' ? `பயணம் முடிந்தது. மொத்த கட்டணம் ${Math.round(fb.total)} ரூபாய்` : `Trip ended. Total fare ${Math.round(fb.total)} rupees`);
-
-      showReceiptModal(tripRecord);
-      updateMeterUI();
-      renderAnalyticsAndHistory();
+      showReceiptModal(tripRecord); updateMeterUI(); renderAnalyticsAndHistory();
     }
 
     function updateMeterUI() {
-      const fb = calculateFareBreakdown();
-      const fareVal = state.status === 'idle' ? 0 : fb.total;
+      const fb = calculateFareBreakdown(), fareVal = state.status === 'idle' ? 0 : fb.total;
       document.getElementById('fareDisplay').textContent = fareVal.toFixed(2);
       document.getElementById('distanceDisplay').textContent = state.distanceKm.toFixed(2);
       document.getElementById('speedDisplay').textContent = Math.round(state.speedKmh);
       document.getElementById('tripTimeDisplay').textContent = formatTime(state.tripSeconds, true);
       document.getElementById('waitTimeDisplay').textContent = formatTime(state.waitSeconds, false);
-
       document.getElementById('mapFare').textContent = fareVal.toFixed(2);
       document.getElementById('mapDist').textContent = state.distanceKm.toFixed(2);
       document.getElementById('mapSpeed').textContent = Math.round(state.speedKmh);
-
-      // Speedometer Arc (max 100 km/h)
-      const pct = Math.min(1, state.speedKmh / 100);
-      const arc = document.getElementById('speedArc');
+      const pct = Math.min(1, state.speedKmh / 100), arc = document.getElementById('speedArc');
       arc.style.strokeDashoffset = (151 * (1 - pct)).toFixed(1);
       arc.style.stroke = state.speedKmh > 65 ? '#F43F5E' : state.speedKmh > 40 ? '#F59E0B' : '#10B981';
-
-      // Status Badge
       const dot = document.getElementById('statusDot'), lbl = document.getElementById('statusLabel');
       if (state.status === 'running') { dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'; lbl.textContent = t('statusRunning'); }
       else if (state.status === 'waiting') { dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse'; lbl.textContent = t('statusWaiting'); }
       else { dot.className = 'w-2 h-2 rounded-full bg-slate-400'; lbl.textContent = t('statusIdle'); }
-
-      // Extras Pill
       const exPill = document.getElementById('extraPill');
-      if (fb.extrasTotal > 0 && state.status !== 'idle') {
-        exPill.classList.remove('hidden');
-        document.getElementById('extraPillVal').textContent = fb.extrasTotal;
-      } else exPill.classList.add('hidden');
+      if (fb.extrasTotal > 0 && state.status !== 'idle') { exPill.classList.remove('hidden'); document.getElementById('extraPillVal').textContent = fb.extrasTotal; }
+      else exPill.classList.add('hidden');
     }
 
     function initSlideToEnd() {
-      const track = document.getElementById('slideToEndTrack');
-      const thumb = document.getElementById('slideThumb');
-      const fill = document.getElementById('slideFill');
+      const track = document.getElementById('slideToEndTrack'), thumb = document.getElementById('slideThumb'), fill = document.getElementById('slideFill');
       let dragging = false, startX = 0, maxDist = 0;
-
-      const startDrag = (clientX) => { dragging = true; startX = clientX; maxDist = track.clientWidth - thumb.clientWidth - 8; };
-      const moveDrag = (clientX) => {
+      const startDrag = x => { dragging = true; startX = x; maxDist = track.clientWidth - thumb.clientWidth - 8; };
+      const moveDrag = x => {
         if (!dragging) return;
-        const dx = Math.max(0, Math.min(maxDist, clientX - startX));
-        thumb.style.transform = `translateX(${dx}px)`;
-        fill.style.width = `${dx + 24}px`;
+        const dx = Math.max(0, Math.min(maxDist, x - startX));
+        thumb.style.transform = `translateX(${dx}px)`; fill.style.width = `${dx + 24}px`;
         if (dx >= maxDist * 0.88) { dragging = false; resetSlider(); endTrip(); }
       };
       const resetSlider = () => { dragging = false; thumb.style.transform = 'translateX(0px)'; fill.style.width = '0px'; };
-
       thumb.addEventListener('mousedown', e => startDrag(e.clientX));
       window.addEventListener('mousemove', e => moveDrag(e.clientX));
       window.addEventListener('mouseup', resetSlider);
@@ -831,7 +729,6 @@
         routePolyline = L.polyline([], { color: '#FACC15', weight: 5, opacity: 0.9 }).addTo(map);
       } catch (e) {}
     }
-
     function updateMapPosition(lat, lng) {
       state.routeCoords.push([lat, lng]);
       if (driverMarker) driverMarker.setLatLng([lat, lng]);
@@ -842,26 +739,13 @@
 
     function openModal(id) { document.getElementById(id).classList.remove('hidden'); if (id === 'extraModal') renderExtrasList(); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
-
-    function addExtraCharge(label, amount) {
-      state.extras.push({ label, amount: Number(amount) });
-      renderExtrasList();
-      updateMeterUI();
-      playChime(880, 0.08);
-    }
-    function addCustomExtra() {
-      const inp = document.getElementById('customExtraAmt');
-      const val = Number(inp.value);
-      if (val > 0) { addExtraCharge('Extra', val); inp.value = ''; }
-    }
+    function addExtraCharge(label, amount) { state.extras.push({ label, amount: Number(amount) }); renderExtrasList(); updateMeterUI(); playChime(880, 0.08); }
+    function addCustomExtra() { const inp = document.getElementById('customExtraAmt'), val = Number(inp.value); if (val > 0) { addExtraCharge('Extra', val); inp.value = ''; } }
     function renderExtrasList() {
-      const list = document.getElementById('extrasAddedList');
-      list.innerHTML = state.extras.map((e, i) => `
-        <div class="flex items-center justify-between bg-white/5 px-3 py-1.5 rounded-xl">
-          <span>${e.label}</span>
-          <div class="flex items-center gap-2"><span class="font-mono text-yellow-400">Rs.${e.amount}</span>
-          <button onclick="state.extras.splice(${i},1);renderExtrasList();updateMeterUI();" class="text-rose-400 font-bold">×</button></div>
-        </div>`).join('');
+      document.getElementById('extrasAddedList').innerHTML = state.extras.map((e, i) => `
+        <div class="flex items-center justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>${e.label}</span>
+        <div class="flex items-center gap-2"><span class="font-mono text-yellow-400">Rs.${e.amount}</span>
+        <button onclick="state.extras.splice(${i},1);renderExtrasList();updateMeterUI();" class="text-rose-400 font-bold">×</button></div></div>`).join('');
     }
 
     function showReceiptModal(rec) {
@@ -881,10 +765,8 @@
       openModal('receiptModal');
     }
     function closeReceiptModal() { closeModal('receiptModal'); }
-
     function getReceiptShareText() {
-      const r = state.activeReceipt;
-      if (!r) return '';
+      const r = state.activeReceipt; if (!r) return '';
       return `🚕 Taxi Live Meter Pro - E-Receipt\nID: #${r.id}\nVehicle: ${r.vehicle} (${state.vehicleNo})\nDistance: ${r.distanceKm} km\nTotal Fare: Rs. ${r.total.toFixed(2)}\nThank you for riding!`;
     }
     function shareWhatsApp() { window.open('https://wa.me/?text=' + encodeURIComponent(getReceiptShareText()), '_blank'); }
@@ -906,36 +788,26 @@
       document.getElementById('kpiDist').textContent = totalDist.toFixed(1);
       document.getElementById('kpiAvg').textContent = state.history.length ? Math.round(totalAmt / state.history.length) : 0;
 
-      const recent = state.history.slice(0, 7).reverse();
-      const maxVal = Math.max(100, ...recent.map(r => r.total));
+      const recent = state.history.slice(0, 7).reverse(), maxVal = Math.max(100, ...recent.map(r => r.total));
       document.getElementById('earningsChartContainer').innerHTML = recent.length
         ? `<div class="w-full h-full flex items-end justify-around gap-2 pt-3">${recent.map(r => {
             const pct = Math.max(12, Math.round((r.total / maxVal) * 100));
-            return `<div class="flex-1 flex flex-col items-center gap-1 h-full justify-end">
-              <span class="text-[9px] font-mono text-muted">${Math.round(r.total)}</span>
-              <div class="w-full max-w-[28px] rounded-t-lg bg-gradient-to-t from-amber-500 to-yellow-300" style="height:${pct}%"></div>
-              <span class="text-[9px] text-muted">#${r.id.slice(-2)}</span></div>`;
+            return `<div class="flex-1 flex flex-col items-center gap-1 h-full justify-end"><span class="text-[9px] font-mono text-muted">${Math.round(r.total)}</span><div class="w-full max-w-[28px] rounded-t-lg bg-gradient-to-t from-amber-500 to-yellow-300" style="height:${pct}%"></div><span class="text-[9px] text-muted">#${r.id.slice(-2)}</span></div>`;
           }).join('')}</div>`
         : `<div class="text-xs text-muted">${t('noHistory')}</div>`;
 
       const filtered = state.history.filter(h => h.id.toLowerCase().includes(q) || h.vehicle.toLowerCase().includes(q));
       document.getElementById('historyList').innerHTML = filtered.length
-        ? filtered.map(h => `<div class="solid-card rounded-2xl p-3 flex items-center justify-between">
-            <div><div class="text-xs font-bold">${h.vehicle} <span class="text-muted font-mono">#${h.id}</span></div>
-            <div class="text-[10px] text-muted mt-0.5">${new Date(h.date).toLocaleString()} • ${h.distanceKm} km</div></div>
-            <div class="font-mono text-sm font-extrabold text-yellow-400">Rs. ${h.total.toFixed(0)}</div></div>`).join('')
+        ? filtered.map(h => `<div class="solid-card rounded-2xl p-3 flex items-center justify-between"><div><div class="text-xs font-bold">${h.vehicle} <span class="text-muted font-mono">#${h.id}</span></div><div class="text-[10px] text-muted mt-0.5">${new Date(h.date).toLocaleString()} • ${h.distanceKm} km</div></div><div class="font-mono text-sm font-extrabold text-yellow-400">Rs. ${h.total.toFixed(0)}</div></div>`).join('')
         : `<div class="text-center text-xs text-muted py-6">${t('noHistory')}</div>`;
     }
-
     function clearAllHistory() { state.history = []; saveStorage(); renderAnalyticsAndHistory(); }
     function exportTripsCSV() {
       const rows = [['ID','Date','Vehicle','Distance_km','Total_LKR'], ...state.history.map(h => [h.id, h.date, h.vehicle, h.distanceKm, h.total])];
       downloadBlob(rows.map(r => r.join(',')).join('\n'), 'taxi-trips.csv', 'text/csv');
     }
     function exportTripsJSON() { downloadBlob(JSON.stringify(state.history, null, 2), 'taxi-trips.json', 'application/json'); }
-    function downloadBlob(content, name, type) {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name; a.click();
-    }
+    function downloadBlob(content, name, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name; a.click(); }
 
     function populateSettingsUI() {
       document.getElementById('setDriverName').value = state.driverName;
@@ -967,8 +839,7 @@
       saveStorage(); renderVehicleSelector(); updateMeterUI(); showToast(t('settingsSaved'));
     }
     function resetDefaultSettings() {
-      state.vehicles = JSON.parse(JSON.stringify(DEFAULT_VEHICLES));
-      state.nightTariff = false;
+      state.vehicles = JSON.parse(JSON.stringify(DEFAULT_VEHICLES)); state.nightTariff = false;
       populateSettingsUI(); saveStorage(); renderVehicleSelector(); showToast(t('settingsSaved'));
     }
 
