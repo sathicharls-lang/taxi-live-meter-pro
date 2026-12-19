@@ -1,0 +1,88 @@
+name: Build Taxi Live Meter Pro APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare Web Assets
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+          [ -f "manifest.json" ] && cp manifest.json www/manifest.json || true
+          [ -f "sw.js" ] && cp sw.js www/sw.js || true
+          [ -f "app-icon.png" ] && cp app-icon.png www/app-icon.png || true
+          [ -f "icon-192.png" ] && cp icon-192.png www/icon-192.png || true
+          [ -f "icon-512.png" ] && cp icon-512.png www/icon-512.png || true
+
+      - name: Initialize Capacitor Android Project
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Taxi Live Meter Pro" "com.taxilivemeter.pro" --web-dir www
+          npx cap add android
+
+      - name: Generate Android App Icon & Splash Screen
+        run: |
+          if [ -f "app-icon.png" ]; then
+            mkdir -p assets
+            cp app-icon.png assets/icon-only.png
+            cp app-icon.png assets/icon-foreground.png
+            cp app-icon.png assets/icon-background.png
+            cp app-icon.png assets/splash.png
+            npm install -D @capacitor/assets
+            npx @capacitor/assets generate --android --iconBackgroundColor '#090B10' --splashBackgroundColor '#090B10'
+          fi
+
+      - name: Add GPS & Wake Lock Permissions
+        run: |
+          node -e '
+            const fs = require("fs");
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(manifestPath, "utf8");
+            const permissions = [
+              "    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />",
+              "    <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />",
+              "    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
+              "    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />"
+            ].join("\n");
+            if (!xml.includes("ACCESS_FINE_LOCATION")) {
+              xml = xml.replace("<application", permissions + "\n\n    <application");
+              fs.writeFileSync(manifestPath, xml, "utf8");
+            }
+          '
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Taxi Live Meter Pro APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Taxi-Live-Meter-Pro-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
