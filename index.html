@@ -158,7 +158,11 @@
       position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 45;
       border-radius: 0; border: none; max-width: none;
     }
-    #leafletMap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; background: #060912; }
+    #leafletMap { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; background: #0B1120; }
+    /* Sleek Zero-API-Key Dark Map Filter on Standard Free OpenStreetMap Tiles */
+    body:not(.day-mode) #leafletMap .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%);
+    }
     #routeCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 6; }
     .map-top-stack {
       position: absolute; top: 10px; left: 10px; right: 10px; z-index: 20;
@@ -689,9 +693,8 @@
 
     let leafletLoading = false, leafletReady = false;
     let lMap = null, lTileLayer = null, lDriverMarker = null, lPickupMarker = null, lDestMarker = null;
-    let lLiveRoute = null, lPlannedRoute = null;
+    let lLiveRoute = null, lPlannedRoute = null, useEsriFallback = false;
 
-    // Non-blocking dynamic Leaflet loader (so offline startup is 0ms!)
     function loadLeafletAsync() {
       if (leafletReady || leafletLoading || !navigator.onLine) return;
       leafletLoading = true;
@@ -1083,7 +1086,7 @@
       renderAnalyticsAndHistory();
     }
 
-    // ================= HYBRID ONLINE STREET MAP + OSRM + GOOGLE MAPS =================
+    // ================= 100% FREE NO-API-KEY STREET MAP + OSRM + GOOGLE MAPS =================
     function isStreetMapAvailable() {
       return !state.forceOfflineRadar && navigator.onLine && typeof L !== 'undefined';
     }
@@ -1091,7 +1094,7 @@
     function initLeafletMap() {
       if (lMap || typeof L === 'undefined') return;
       const startPt = state.latestFix ? [state.latestFix.lat, state.latestFix.lng] : [state.simCoords.lat, state.simCoords.lng];
-      lMap = L.map('leafletMap', { zoomControl: false }).setView(startPt, 15);
+      lMap = L.map('leafletMap', { zoomControl: false }).setView(startPt, 16);
       applyLeafletTiles();
       const driverIcon = L.divIcon({ className: 'taxi-pulse-dot', iconSize: [18, 18], iconAnchor: [9, 9] });
       lDriverMarker = L.marker(startPt, { icon: driverIcon }).addTo(lMap);
@@ -1101,10 +1104,23 @@
     function applyLeafletTiles() {
       if (!lMap || typeof L === 'undefined') return;
       if (lTileLayer) lMap.removeLayer(lTileLayer);
-      const url = state.dayMode
-        ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-      lTileLayer = L.tileLayer(url, { maxZoom: 19, attribution: '© OSM' }).addTo(lMap);
+      // 100% Free OpenStreetMap Tiles (No API Key Required) with automatic Esri Street fallback
+      const tileUrl = useEsriFallback
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+      let errCount = 0;
+      lTileLayer = L.tileLayer(tileUrl, {
+        maxZoom: 19,
+        attribution: useEsriFallback ? '© Esri' : '© OpenStreetMap'
+      }).addTo(lMap);
+
+      lTileLayer.on('tileerror', () => {
+        errCount++;
+        if (!useEsriFallback && errCount >= 3) {
+          useEsriFallback = true;
+          applyLeafletTiles();
+        }
+      });
     }
 
     function updateMapEngineVisibility() {
@@ -1116,7 +1132,7 @@
       if (useStreet) {
         initLeafletMap();
         if (lMap) setTimeout(() => lMap.invalidateSize(), 80);
-        badge.textContent = '🗺️ Live Street Map';
+        badge.textContent = '🗺️ Free Live Map';
         btn.textContent = '🛰️';
       } else {
         badge.textContent = '🛰️ Offline Satellite Radar';
@@ -1585,7 +1601,6 @@
     function applyTheme() {
       document.body.classList.toggle('day-mode', state.dayMode);
       document.getElementById('iconMoon').textContent = state.dayMode ? '🌙' : '☀️';
-      applyLeafletTiles();
     }
     function toggleVoice() { state.voiceEnabled = !state.voiceEnabled; document.getElementById('iconVoice').textContent = state.voiceEnabled ? '🗣️' : '🔇'; saveStorage(); }
     function toggleLanguage() { state.lang = state.lang === 'ta' ? 'en' : 'ta'; applyTranslations(); renderVehicleSelector(); updateMeterUI(); saveStorage(); }
